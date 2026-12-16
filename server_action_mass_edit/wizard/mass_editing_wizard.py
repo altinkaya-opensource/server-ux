@@ -90,25 +90,21 @@ class MassEditingWizard(models.TransientModel):
             return res
         for line in server_action.mapped("mass_edit_line_ids"):
             field = line.field_id
-            fields.append("selection__" + field.name)
             res["selection__" + field.name] = "ignore"
         return res
 
     def onchange(self, values, field_name, field_onchange):
-        server_action_id = self.env.context.get("server_action_id")
-        server_action = self.env["ir.actions.server"].sudo().browse(server_action_id)
-        if not server_action:
+        """Keep form-only selectors out of the worker's shared model registry."""
+        if not self.env.context.get("server_action_id"):
             return super().onchange(values, field_name, field_onchange)
-        dynamic_fields = {}
-        for line in server_action.mapped("mass_edit_line_ids"):
-            dynamic_fields["selection__" + line.field_id.name] = fields.Selection(
-                [()], default="ignore"
-            )
-        self._fields.update(dynamic_fields)
-        res = super().onchange(values, field_name, field_onchange)
-        for field in dynamic_fields:
-            self._fields.pop(field)
-        return res
+
+        real_values = {key: val for key, val in values.items() if key in self._fields}
+        result = super().onchange(real_values, field_name, field_onchange)
+        if not field_name:
+            for name in field_onchange:
+                if name.startswith("selection__"):
+                    result["value"][name] = values.get(name, "ignore")
+        return result
 
     @api.model
     def _prepare_fields(self, line, field, field_info):

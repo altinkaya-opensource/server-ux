@@ -4,6 +4,7 @@
 # License AGPL-3.0 or later (http://www.gnu.org/licenses/agpl).
 
 from ast import literal_eval
+from unittest.mock import patch
 
 import psycopg2
 
@@ -455,3 +456,51 @@ class TestMassEditing(common.TransactionCase):
                 self.env[action["res_model"]].with_context(
                     **literal_eval(action["context"]),
                 ).create(vals)
+
+
+@common.tagged("-at_install", "post_install")
+class TestMassEditRegistry(common.TransactionCase):
+    def setUp(self):
+        super().setUp()
+        field = self.env.ref("base.field_res_partner_title__shortcut")
+        action = self.env["ir.actions.server"].create(
+            {
+                "name": "Mass edit abbreviations",
+                "state": "mass_edit",
+                "model_id": self.env.ref("base.model_res_partner_title").id,
+                "mass_edit_line_ids": [(0, 0, {"field_id": field.id})],
+            }
+        )
+        self.title = self.env["res.partner.title"].create({"name": "Test title"})
+        self.wizard = self.env["mass.editing.wizard"].with_context(
+            server_action_id=action.id,
+            active_model=self.title._name,
+            active_ids=self.title.ids,
+        )
+        self.spec = {"message": "", "selection__shortcut": "", "shortcut": ""}
+
+    def test_onchange_on_cold_worker(self):
+        """The first onchange must not break dependency resolution in other forms."""
+        self.env.flush_all()
+        self.env.registry.__dict__.pop("_field_triggers", None)
+        result = self.wizard.onchange({}, [], self.spec)
+        self.assertEqual(result["value"]["selection__shortcut"], "ignore")
+        self.assertNotIn("selection__shortcut", self.wizard._fields)
+        self.env["ir.ui.menu"].get_views([(False, "form")])
+
+    def test_preserve_selection_and_apply(self):
+        """Keep an explicit choice and apply the dynamic value to the target."""
+        values = {"selection__shortcut": "set", "shortcut": "Test"}
+        result = self.wizard.onchange(values, [], self.spec)
+        self.assertEqual(result["value"]["selection__shortcut"], "set")
+        self.wizard.create(values)
+        self.assertEqual(self.title.shortcut, "Test")
+
+    def test_onchange_failure_does_not_leak_fields(self):
+        """An aborted request must not affect subsequent requests on this worker."""
+        with patch.object(
+            type(self.wizard), "default_get", side_effect=UserError("Test")
+        ):
+            with self.assertRaises(UserError):
+                self.wizard.onchange({}, [], self.spec)
+        self.assertNotIn("selection__shortcut", self.wizard._fields)
