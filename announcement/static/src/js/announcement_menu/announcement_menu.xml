@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <templates>
     <t t-name="announcement.AnnouncementMenu" owl="1">
-        <div class="o_ActivityMenuView dropdown" t-ref="root">
+        <!-- Hidden with a class: the click handler and the login popup need the element. -->
+        <div
+            t-attf-class="o_ActivityMenuView dropdown {{ announcements.count > 0 ? '' : 'd-none' }}"
+            t-ref="root"
+        >
             <a
                 class="o_ActivityMenuView_dropdownToggle dropdown-toggle o-no-caret o-dropdown--narrow"
                 t-att-aria-expanded="announcementMenuView.isOpen ? 'true' : 'false'"

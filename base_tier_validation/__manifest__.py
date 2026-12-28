@@ -29,7 +29,8 @@
         "web.assets_backend": [
             "/base_tier_validation/static/src/scss/systray.scss",
             "/base_tier_validation/static/src/scss/review.scss",
-            "/base_tier_validation/static/src/js/main.esm.js",
+            # main.esm.js is left out on purpose: it only adds the reviews icon to the
+            # systray, which Altinkaya does not use.
             "/base_tier_validation/static/src/js/ir_model.esm.js",
             "/base_tier_validation/static/src/js/systray_service.esm.js",
             "/base_tier_validation/static/src/js/systray.esm.js",
